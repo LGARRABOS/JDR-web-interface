@@ -88,9 +88,9 @@ export const ADVENTURES: Adventure[] = [
     variant: 'eternita',
     title: 'Eternita',
     kicker: 'Aventure GEMMA',
-    tagline: "Une nouvelle aventure dans l'univers GEMMA.",
+    tagline: 'Une île, quatre cités, quatre donjons et leurs gardiens.',
     image: '/posters/eternita.webp',
-    accent: '#8fb4ff',
+    accent: '#d6b26a',
     features: [
       'Fiches de personnage GEMMA',
       "Jauge d'Aether, portée d'attaque",
