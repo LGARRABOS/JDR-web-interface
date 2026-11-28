@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { NativeLayer } from './native/layer';
+import { timeShaders, type ShaderTimer } from './shaderTiming';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -400,6 +401,7 @@ export class ThreeBackend implements RenderBackend {
   private fx: ShaderPass;
   private guard: ShaderPass;
   private gpuName = '';
+  private shaderTimer: ShaderTimer;
   private layer: NativeLayer | null = null;
   private load = 0;
   private frameN = 0;
@@ -440,6 +442,21 @@ export class ThreeBackend implements RenderBackend {
   get native(): NativeLayer | undefined {
     return this.layer ?? undefined;
   }
+  /** Carte graphique vue par le navigateur et niveau de qualité choisi. */
+  get gpuInfo(): string {
+    const gl = this.renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    const name = String(
+      ext
+        ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+        : gl.getParameter(gl.RENDERER)
+    );
+    return `${name}, qualité ${this.quality.tier}`;
+  }
+  /** Shaders les plus longs à compiler (diagnostic du chargement). */
+  slowestShaders(n: number) {
+    return this.shaderTimer.slowest(n);
+  }
   /** Programmes graphiques (shaders) compilés jusqu'ici. */
   get programCount(): number {
     return this.renderer.info.programs?.length ?? 0;
@@ -463,6 +480,7 @@ export class ThreeBackend implements RenderBackend {
       preserveDrawingBuffer: !!opts.preserve,
     });
     const r = this.renderer;
+    this.shaderTimer = timeShaders(r);
     this.quality = opts.quality ?? detectQuality(r);
     const q = this.quality;
     r.setPixelRatio(1);

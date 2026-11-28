@@ -476,14 +476,29 @@ export function ShipScene3D(props: ShipSceneProps) {
                 `[arpenteur] scène prête en ${sec(performance.now() - tLoad)}` +
                   ` (matériaux ${sec(lay?.libMs ?? 0)}, ${lay?.libFromCache ? 'relus du cache' : 'fabriqués'} ;` +
                   ` page figée ${sec(stall.sum)} au total, au plus ${sec(stall.max)} d'un coup ;` +
-                  ` ${backend.programCount} shaders)`
+                  ` ${backend.programCount} shaders ; ${backend.gpuInfo})`
               );
+              logSlowShaders();
               // Une image de plus pour compiler les matériaux avant de lever le voile.
               requestAnimationFrame(() =>
                 requestAnimationFrame(() => !cancelled && setNativeReady(true))
               );
             },
           });
+          // Shaders compilés après l'ouverture du voile : bilan quelques
+          // secondes plus tard, avec les plus lents.
+          const logSlowShaders = () =>
+            window.setTimeout(() => {
+              if (cancelled) return;
+              const slow = backend
+                .slowestShaders(5)
+                .filter((s) => s.ms >= 50)
+                .map((s) => `${s.label} ${(s.ms / 1000).toFixed(1)} s`);
+              if (slow.length)
+                console.info(
+                  `[arpenteur] shaders les plus longs à compiler : ${slow.join(' | ')}`
+                );
+            }, 8000);
           cleanup = run(new Stage(canvas, { backend }));
           setStageGen((g) => g + 1);
         } catch (err) {
