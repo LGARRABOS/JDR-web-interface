@@ -152,7 +152,9 @@ Routes principales : `/api/auth/*`, `/api/games/*`, `/api/maps/*`,
 - Shaders de l'arpenteur : sous Windows (ANGLE → Direct3D), chaque boucle à borne
   constante est déroulée à chaque appel, et la compilation explose (le sol prenait
   20 s). `fbm` (`render/shaders.ts`) borne donc sa boucle par `4+uLoopZ`, un uniform
-  jamais renseigné (toujours 0). Mesurer un shader : la console donne les plus longs
+  jamais renseigné (toujours 0). Les rochers posés passent par l'uniform `uDrape`
+  (un seul programme pour le sol), et `threeBackend.ts` garde constant le nombre
+  de lampes de la scène (lampes vides) : sinon tout est recompilé. Mesurer un shader : la console donne les plus longs
   à compiler 8 s après « scène prête ».
 
 ## Principes

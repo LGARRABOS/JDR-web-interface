@@ -96,7 +96,7 @@ flat varying vec4 vMat;
 varying vec2 vUv2;
 ${COMMON}
 ${WIND}
-#define uDrape DRAPE_F
+uniform float uDrape;
 ${DEFORM_FN}
 `;
 
@@ -138,9 +138,8 @@ function bridgeMaterial(u: Shared, drape: boolean): THREE.MeshStandardMaterial {
     metalness: 0,
   });
   m.fog = false;
-  m.defines = { DRAPE_F: drape ? '1.0' : '0.0' };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, { uDrape: { value: drape ? 1 : 0 } });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>\n${VERT_HEAD}`)
       .replace('#include <begin_vertex>', VERT_DEFORM);
@@ -183,7 +182,9 @@ ${FOG_BODY}
 }`
       );
   };
-  m.customProgramCacheKey = () => `arp-bridge-${drape ? 1 : 0}`;
+  // Rochers posés ou non : un uniform et non un #define, pour qu'un seul programme
+  // serve aux deux (sous Windows, chaque programme du sol coûte plusieurs secondes).
+  m.customProgramCacheKey = () => 'arp-bridge';
   return m;
 }
 
@@ -192,13 +193,12 @@ function depthMaterial(u: Shared, drape: boolean): THREE.MeshDepthMaterial {
   const m = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
   });
-  m.defines = { DRAPE_F: drape ? '1.0' : '0.0' };
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, { uDrape: { value: drape ? 1 : 0 } });
     sh.vertexShader = sh.vertexShader
       .replace(
         '#include <common>',
-        `#include <common>\nattribute vec4 aMat;\nuniform float uTime, uScroll, uCalm, uCalmX;\n${COMMON}\n${WIND}\n#define uDrape DRAPE_F\n${DEFORM_FN}`
+        `#include <common>\nattribute vec4 aMat;\nuniform float uTime, uScroll, uCalm, uCalmX;\n${COMMON}\n${WIND}\nuniform float uDrape;\n${DEFORM_FN}`
       )
       .replace(
         '#include <begin_vertex>',
@@ -209,7 +209,7 @@ deformVertex(position, normal, aMat, modelMatrix, bwp, bn);
 transformed = (inverse(modelMatrix) * bwp).xyz;`
       );
   };
-  m.customProgramCacheKey = () => `arp-depth-${drape ? 1 : 0}`;
+  m.customProgramCacheKey = () => 'arp-depth';
   return m;
 }
 
@@ -393,6 +393,11 @@ export class ThreeBackend implements RenderBackend {
   private envAt = 0;
   private sun = new THREE.DirectionalLight(0xffffff, Math.PI);
   private pods: THREE.PointLight[] = [];
+  // Lampes vides (intensité 0) qui gardent constant le nombre de lampes de la
+  // scène : quand il change, Three recompile tous les matériaux éclairés, soit
+  // plusieurs secondes de page figée sous Windows. Il ne fait que monter.
+  private pads: THREE.PointLight[] = [];
+  private lightTarget = 8;
   private pool: THREE.Mesh[] = [];
   private glowPool: THREE.Mesh[] = [];
   private composer: EffectComposer;
@@ -674,6 +679,21 @@ void main(){
     this.scene.environment = rt.texture;
   }
 
+  private padLights() {
+    let n = 0;
+    this.scene.traverseVisible((o) => {
+      if ((o as THREE.PointLight).isPointLight && !o.userData.pad) n++;
+    });
+    if (n > this.lightTarget) this.lightTarget = n;
+    while (this.pads.length < this.lightTarget) {
+      const p = new THREE.PointLight(0x000000, 0, 1);
+      p.userData.pad = true;
+      this.pads.push(p);
+      this.scene.add(p);
+    }
+    this.pads.forEach((p, i) => (p.visible = i < this.lightTarget - n));
+  }
+
   render(
     items: DrawItem[],
     glows: DrawItem[],
@@ -833,6 +853,7 @@ void main(){
     const info = this.renderer.info;
     info.autoReset = !dbg.on;
     if (dbg.on) info.reset();
+    this.padLights();
     this.composer.render();
     if (dbg.on) this.debugAfter();
   }
