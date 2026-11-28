@@ -9,11 +9,12 @@ import { ServerErrorPage } from '@/pages/ServerErrorPage';
 import { AuthProvider } from '@/core/auth/AuthContext';
 import { useAuth } from '@/core/auth/useAuth';
 import { OutdatedVersionGuard } from '@/core/version/OutdatedVersionGuard';
+import { loadTabletopPage } from '@/pages/preload';
 
 // Pages lourdes chargées à la demande : l'écran de connexion et la liste des
 // parties s'affichent sans télécharger la table, le moteur 3D ni le guide.
 const TabletopPage = lazy(() =>
-  import('@/pages/TabletopPage').then((m) => ({ default: m.TabletopPage }))
+  loadTabletopPage().then((m) => ({ default: m.TabletopPage }))
 );
 const LibraryPage = lazy(() =>
   import('@/pages/LibraryPage').then((m) => ({ default: m.LibraryPage }))

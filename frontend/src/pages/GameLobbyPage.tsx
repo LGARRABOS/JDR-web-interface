@@ -23,6 +23,11 @@ import {
   glassPanel,
 } from '@/shared/ui/PageShell';
 import { ADVENTURES, MODES, posterOfGame } from '@/adventures/catalog';
+import {
+  loadArpenteurView,
+  loadTabletopPage,
+  preloadWhenIdle,
+} from '@/pages/preload';
 
 const POSTERS = [...MODES, ...ADVENTURES].map((p) => p.image).slice(0, 4);
 
@@ -170,6 +175,20 @@ export function GameLobbyPage() {
   useEffect(() => {
     loadGames();
   }, []);
+
+  // La table est presque toujours la page suivante : on la télécharge pendant
+  // que la liste s'affiche, et le navire dès qu'une partie Arpenteur existe.
+  useEffect(() => {
+    if (loading) return;
+    const cancelTable = preloadWhenIdle(loadTabletopPage);
+    const cancelShip = games.some((g) => g.gemmaVariant === 'arpenteur')
+      ? preloadWhenIdle(loadArpenteurView)
+      : () => {};
+    return () => {
+      cancelTable();
+      cancelShip();
+    };
+  }, [loading, games]);
 
   useEffect(() => {
     if (!err) return;

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from '../gltfLoader';
 
 // Objets de décor du navire (barre, cabestan, tonneaux, canons…) : modèles
 // Meshy allégés, un fichier par sorte. Chaque modèle est préparé hors ligne :
@@ -79,13 +79,7 @@ let pending: Promise<PropLib> | null = null;
 /** Charge (une seule fois) tous les objets disponibles. */
 export function loadProps(): Promise<PropLib> {
   if (pending) return pending;
-  const loader = new GLTFLoader();
-  // La politique de sécurité du site interdit fetch() sur les URL blob: :
-  // les textures intégrées au .glb passent par des <img> (autorisées).
-  loader.register((parser) => {
-    parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
-    return { name: 'jdr_textures_img' };
-  });
+  const loader = createGltfLoader();
   const lib: PropLib = new Map();
   pending = Promise.all(
     AVAILABLE.map((kind) =>

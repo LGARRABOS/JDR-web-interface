@@ -42,10 +42,12 @@ Alias d'import : `@/` = `frontend/src/` (tsconfig `paths`, `vite.config.ts`,
 `adventures/arpenteur`…) on importe en relatif ; entre tranches, avec `@/`.
 
 ```
-app/            App.tsx (routes), main.tsx (point d'entrée, cf. index.html), index.css
+app/            App.tsx (routes), main.tsx (point d'entrée, cf. index.html), index.css,
+                fonts.css + fonts/ (polices servies par le site, plus de Google Fonts)
 pages/          une page par route : AuthPage, GameLobbyPage (/games), NewGamePage
                 (/nouvelle-partie), TabletopPage (/table/:gameId), ResourcesPage,
-                LibraryPage, WikiPage (/guide), LabPage (/labo, labo 3D), pages d'erreur
+                LibraryPage, WikiPage (/guide), LabPage (/labo, labo 3D), pages d'erreur ;
+                preload.ts : téléchargement anticipé de la table et du navire
 shared/
   theme/        thèmes de couleurs (variables CSS) et useTheme
   ui/           Modal, ErrorPageLayout, ThemePicker, icons (toutes les icônes SVG)
@@ -78,6 +80,7 @@ adventures/
     render/     moteur 3D propre à l'arpenteur : renderer, stage, shaders, shipModel,
                 nav, cinema, biomes, city, hangar, environment, voidRealm
     scene/      scènes three.js : threeBackend, worldMap, zoneMap, cabin, crewCast,
+                gltfLoader (chargeur des .glb compressés meshopt),
                 native/ (décor procédural), ref/ (scène de référence, navire, voiles)
 test/setup.ts   initialisation Vitest
 ```
@@ -107,6 +110,7 @@ internal/
                             music, notes, handouts, library, testgames (parties test),
                             snapshot.go (instantané envoyé à la connexion),
                             session, middleware, hardening, cors, static_etag,
+                            static_precompressed (envoi des .br/.gz écrits au build),
                             arpenteur.go (routes de l'aventure)
   adventures/
     arpenteur/              document de l'arpenteur : doc.go (types), normalize.go,
@@ -125,6 +129,18 @@ Routes principales : `/api/auth/*`, `/api/games/*`, `/api/maps/*`,
 | Catalogue et valeurs par défaut | `internal/adventures/arpenteur/normalize.go` | `adventures/arpenteur/model/catalog.ts`, `defaults.ts` |
 | Droits de l'arpenteur | `internal/adventures/arpenteur/perm.go` | `adventures/arpenteur/model/logic.ts` |
 | Visibilité sous le brouillard | `httpapi/fog_visibility.go` | `core/tabletop/fog/fog.ts` |
+
+## Temps de chargement
+
+- `vite.config.ts` range React/routeur/axios dans `vendor-*.js` et three.js dans
+  `three-*.js` (gardés en cache d'une mise en ligne à l'autre), et écrit au build
+  une version `.br` et `.gz` de chaque fichier compressible ; le serveur Go les
+  envoie telles quelles (`static_precompressed.go`).
+- Modèles `public/models/**.glb` : compressés sans perte avec
+  `EXT_meshopt_compression` (méthode « quantize », sans filtre). Un nouveau modèle
+  doit l'être aussi (gltf-transform + meshoptimizer) et se charger via
+  `scene/gltfLoader.ts`. La CSP autorise donc `'wasm-unsafe-eval'` (décodeur).
+- Images de `public/` en WebP quand c'est possible (affiches, fond).
 
 ## Principes
 

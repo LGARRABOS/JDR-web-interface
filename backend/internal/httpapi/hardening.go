@@ -44,9 +44,11 @@ func securityHeaders(next http.Handler) http.Handler {
 			host := r.Host
 			h.Set("Content-Security-Policy", strings.Join([]string{
 				"default-src 'self'",
-				"script-src 'self'",
-				"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-				"font-src 'self' https://fonts.gstatic.com data:",
+				// wasm-unsafe-eval : décodeur WebAssembly des modèles 3D compressés
+				// (meshopt). N'autorise que la compilation de WebAssembly, pas eval().
+				"script-src 'self' 'wasm-unsafe-eval'",
+				"style-src 'self' 'unsafe-inline'",
+				"font-src 'self' data:",
 				"img-src 'self' data: blob: https:",
 				"media-src 'self' blob:",
 				"connect-src 'self' ws://" + host + " wss://" + host,
@@ -133,7 +135,7 @@ func requestIsHTTPS(r *http.Request) bool {
 
 // compressExceptWS compresse les réponses (JSON, JS, CSS…) sauf le WebSocket.
 func compressExceptWS() func(http.Handler) http.Handler {
-	compress := middleware.Compress(5, "application/json", "text/html", "text/css", "application/javascript", "text/javascript", "image/svg+xml", "application/manifest+json")
+	compress := middleware.Compress(5, "application/json", "text/html", "text/css", "application/javascript", "text/javascript", "image/svg+xml", "application/manifest+json", "model/gltf-binary")
 	return func(next http.Handler) http.Handler {
 		compressed := compress(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

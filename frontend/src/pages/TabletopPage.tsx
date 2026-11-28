@@ -53,6 +53,7 @@ import type { RulerPoint } from '@/core/realtime/protocol';
 import type { DrawnRuler } from '@/core/tabletop/RulerLayer';
 import { colorForUser, displayNameOf } from '@/core/tabletop/presence';
 import { getErrorMessage } from '@/shared/utils/errorMessage';
+import { loadArpenteurView, preloadNow } from '@/pages/preload';
 
 const DEFAULT_VIEW: MapView = { scale: 1, offset: { x: 0, y: 0 } };
 const VIEW_SEND_INTERVAL_MS = 50;
@@ -76,7 +77,7 @@ interface LibraryElement {
 
 // Page de l'arpenteur (et moteur 3D) chargée seulement pour ce mode de jeu.
 const ArpenteurView = lazy(() =>
-  import('@/adventures/arpenteur/ui/ArpenteurView').then((m) => ({
+  loadArpenteurView().then((m) => ({
     default: m.ArpenteurView,
   }))
 );
@@ -317,6 +318,12 @@ export function TabletopPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const isArpenteur = !!game?.isGemma && game?.gemmaVariant === 'arpenteur';
   const arpenteurView = isArpenteur && searchParams.get('vue') === 'arpenteur';
+  // Arrivée directe sur la page du navire : son code (et le moteur 3D) se
+  // télécharge pendant la connexion, sans attendre l'état de la partie.
+  const wantsArpenteur = searchParams.get('vue') === 'arpenteur';
+  useEffect(() => {
+    if (wantsArpenteur) preloadNow(loadArpenteurView);
+  }, [wantsArpenteur]);
   const setViewMode = useCallback(
     (mode: 'table' | 'arpenteur') => {
       const next = new URLSearchParams(searchParams);

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { createGltfLoader } from './gltfLoader';
 
 // Équipage de la cabine : personnages réalistes (modèles Meshy riggés,
 // squelette Mixamo commun) autour du bureau du capitaine. Chacun charge son
@@ -214,13 +214,7 @@ export class CrewCast {
 
   constructor(layout: CrewLayout) {
     this.group.position.y = layout.floorY;
-    const loader = new GLTFLoader();
-    // La politique de sécurité du site interdit fetch() sur les URL blob: :
-    // les textures intégrées au .glb passent par des <img> (autorisées).
-    loader.register((parser) => {
-      parser.textureLoader = new THREE.TextureLoader(parser.options.manager);
-      return { name: 'jdr_textures_img' };
-    });
+    const loader = createGltfLoader();
     roles(layout).forEach((role, i) => {
       loader.load(
         `${MODELS_URL}${role.file}.glb`,

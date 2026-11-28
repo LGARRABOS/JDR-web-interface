@@ -144,16 +144,28 @@ func spaFileServer(root string) http.Handler {
 			return
 		}
 		if info, err := os.Stat(fullPath); err == nil && !info.IsDir() {
+			// Version déjà compressée (.br / .gz écrits au build), si acceptée.
+			servedPath, servedInfo, encoding := precompressed(r, fullPath)
+			if encoding == "" {
+				servedPath, servedInfo = fullPath, info
+			}
 			// Fichiers de Vite à nom haché : immuables, gardés un an.
 			if strings.HasPrefix(requestPath, "assets/") {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			} else {
 				// Revalidés à chaque fois, mais par empreinte du contenu : un
 				// fichier inchangé d'un déploiement à l'autre répond 304.
+				// L'empreinte est celle du fichier envoyé (différente par encodage).
 				w.Header().Set("Cache-Control", "no-cache")
-				if tag := contentETag(fullPath, info); tag != "" {
+				if tag := contentETag(servedPath, servedInfo); tag != "" {
 					w.Header().Set("ETag", tag)
 				}
+			}
+			if encoding != "" && servePrecompressed(w, r, fullPath, servedPath, servedInfo, encoding) {
+				return
+			}
+			if hasPrecompressed(fullPath) {
+				w.Header().Add("Vary", "Accept-Encoding")
 			}
 			fs.ServeHTTP(w, r)
 			return

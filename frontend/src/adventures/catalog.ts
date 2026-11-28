@@ -1,6 +1,6 @@
 // Catalogue de la page « Nouvelle partie » : les deux modes de jeu et les
 // aventures GEMMA. Pour ajouter une aventure : une entrée ici et son affiche
-// (portrait 2:3, environ 800 × 1200) dans public/posters/.
+// (portrait 2:3, environ 800 × 1200, en WebP) dans public/posters/.
 
 export type GemmaVariant = '' | 'arpenteur' | 'eternita' | 'arene';
 
@@ -37,7 +37,7 @@ export const MODES: Mode[] = [
     kicker: 'Tout univers',
     tagline:
       'Une table libre pour vos propres histoires : carte, fiches, dés, musique.',
-    image: '/posters/standard.jpg',
+    image: '/posters/standard.webp',
     accent: '#e8bd4f',
   },
   {
@@ -47,7 +47,7 @@ export const MODES: Mode[] = [
     kicker: "L'univers GEMMA",
     tagline:
       "Règles et fiches dédiées, la jauge d'Aether, et des aventures prêtes à jouer.",
-    image: '/posters/gemma.jpg',
+    image: '/posters/gemma.webp',
     accent: '#7ff3ff',
   },
 ];
@@ -59,7 +59,7 @@ export const ADVENTURES: Adventure[] = [
     title: 'Table libre',
     kicker: 'GEMMA',
     tagline: "Les règles de GEMMA, et le monde qu'il vous plaira d'inventer.",
-    image: '/posters/gemma-libre.jpg',
+    image: '/posters/gemma-libre.webp',
     accent: '#c9a2ff',
     features: [
       'Fiches de personnage GEMMA',
@@ -74,7 +74,7 @@ export const ADVENTURES: Adventure[] = [
     kicker: 'Aventure GEMMA',
     tagline:
       "À bord d'un arpenteur, traversez les déserts de Keld de cité en cité.",
-    image: '/posters/desert-de-keld.jpg',
+    image: '/posters/desert-de-keld.webp',
     accent: '#ff9b52',
     features: [
       'Le vaisseau des sables du groupe',
@@ -89,7 +89,7 @@ export const ADVENTURES: Adventure[] = [
     title: 'Eternita',
     kicker: 'Aventure GEMMA',
     tagline: "Une nouvelle aventure dans l'univers GEMMA.",
-    image: '/posters/eternita.jpg',
+    image: '/posters/eternita.webp',
     accent: '#8fb4ff',
     features: [
       'Fiches de personnage GEMMA',
@@ -104,7 +104,7 @@ export const ADVENTURES: Adventure[] = [
     kicker: 'Aventure GEMMA',
     tagline:
       "Gloire, complots et paris : l'arène, et la ville qui vit autour d'elle.",
-    image: '/posters/arene-exalter.jpg',
+    image: '/posters/arene-exalter.webp',
     accent: '#ff6a4a',
     features: [
       'Fiches de personnage GEMMA',

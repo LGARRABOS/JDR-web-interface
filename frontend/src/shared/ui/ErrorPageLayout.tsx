@@ -13,7 +13,7 @@ export function ErrorPageLayout({
   message,
 }: ErrorPageLayoutProps) {
   return (
-    <PageShell backdrop="/posters/gemma.jpg">
+    <PageShell backdrop="/posters/gemma.webp">
       <main className="relative z-10 min-h-[calc(100vh-73px)] flex items-center justify-center p-6">
         <div
           className={`${glassPanel} w-full max-w-md p-10 shadow-2xl text-center flex flex-col items-center gap-3`}

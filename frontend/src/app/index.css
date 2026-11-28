@@ -113,7 +113,7 @@ body::before {
   content: '';
   position: fixed;
   inset: 0;
-  background-image: url('/bg-emblem.png');
+  background-image: url('/bg-emblem.webp');
   background-repeat: no-repeat;
   background-position: center;
   background-size: min(62vw, 700px);

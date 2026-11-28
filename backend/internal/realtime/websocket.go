@@ -30,6 +30,10 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID int64) {
 		CheckOrigin:     h.checkOrigin,
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
+		// Compression permessage-deflate si le navigateur la propose (tous le
+		// font) : l'instantané envoyé à la connexion (carte, jetons, chat,
+		// document de l'arpenteur…) est du JSON très répétitif.
+		EnableCompression: true,
 	}
 	conn, err := up.Upgrade(w, r, nil)
 	if err != nil {
