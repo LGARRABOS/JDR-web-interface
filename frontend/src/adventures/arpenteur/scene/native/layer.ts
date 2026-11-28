@@ -44,6 +44,9 @@ const AETHER = new THREE.Color('#47d9ff');
 
 /** Matériaux partagés entre les scènes (textures fabriquées une seule fois). */
 const libs = new Map<number, Promise<RefMaterials>>();
+/** Tailles dont les matériaux ont été relus du cache (bakeCache.ts). */
+const libsCached = new Set<number>();
+export const refLibraryFromCache = (size: number) => libsCached.has(size);
 const listeners = new Set<(f: number, label: string) => void>();
 let lastProgress: [number, string] = [0, 'Ouverture des soutes'];
 export function refLibrary(base: string, size: number) {
@@ -51,10 +54,17 @@ export function refLibrary(base: string, size: number) {
   if (!p)
     libs.set(
       size,
-      (p = createRefMaterials(base, size, (f, l) => {
-        lastProgress = [f, l];
-        listeners.forEach((fn) => fn(f, l));
-      }))
+      (p = createRefMaterials(
+        base,
+        size,
+        (f, l) => {
+          lastProgress = [f, l];
+          listeners.forEach((fn) => fn(f, l));
+        },
+        (cached) => {
+          if (cached) libsCached.add(size);
+        }
+      ))
     );
   // Échec (réseau, mémoire) : la prochaine scène retentera.
   p.catch(() => libs.delete(size));
@@ -204,6 +214,9 @@ export class NativeLayer implements NativeHost {
   ready = false;
   /** Fabrication des matériaux échouée (rendu classique). */
   failed = false;
+  /** Durée d'obtention des matériaux (ms) et s'ils ont été relus du cache. */
+  libMs = 0;
+  libFromCache = false;
   readonly root = new THREE.Group();
   private lib: RefMaterials | null = null;
   private fogU: FogU;
@@ -265,8 +278,11 @@ export class NativeLayer implements NativeHost {
       loadProps().catch(() => null),
       new Promise<null>((r) => setTimeout(() => r(null), 8000)),
     ]);
+    const tLib = performance.now();
     Promise.all([refLibrary(textures, quality.texSize), props])
       .then(([lib, pl]) => {
+        this.libMs = performance.now() - tLib;
+        this.libFromCache = refLibraryFromCache(quality.texSize);
         this.props = pl && pl.size ? pl : null;
         this.lib = lib;
         this.scenery = new BiomeScenery(lib, (m) => this.patch(m), quality);

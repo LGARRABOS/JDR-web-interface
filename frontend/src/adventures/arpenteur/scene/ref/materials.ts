@@ -115,12 +115,17 @@ const breathe = () =>
 export function createRefMaterials(
   base: string,
   size: number,
-  progress: (f: number, label: string) => void = () => {}
+  progress: (f: number, label: string) => void = () => {},
+  /** Prévenu si le résultat vient du cache (true) ou a été fabriqué (false). */
+  origin: (fromCache: boolean) => void = () => {}
 ): Promise<RefMaterials> {
   // Résultat gardé sur l'ordinateur : relu au lieu d'être recalculé.
   return withBakeCache(`ref-${size}`, (fromCache) =>
     buildRefMaterials(base, size, fromCache ? () => {} : progress)
-  );
+  ).then(([m, fromCache]) => {
+    origin(fromCache);
+    return m;
+  });
 }
 
 async function buildRefMaterials(

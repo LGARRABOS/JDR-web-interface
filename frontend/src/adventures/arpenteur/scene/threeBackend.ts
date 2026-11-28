@@ -440,6 +440,10 @@ export class ThreeBackend implements RenderBackend {
   get native(): NativeLayer | undefined {
     return this.layer ?? undefined;
   }
+  /** Programmes graphiques (shaders) compilés jusqu'ici. */
+  get programCount(): number {
+    return this.renderer.info.programs?.length ?? 0;
+  }
 
   constructor(
     canvas: HTMLCanvasElement,

@@ -438,6 +438,19 @@ export function ShipScene3D(props: ShipSceneProps) {
     // Rendu réaliste : Three.js n'est chargé qu'à l'ouverture de la scène.
     setNativeReady(false);
     const tLoad = performance.now();
+    // Diagnostic du chargement : page figée (images de plus de 100 ms, en
+    // général la compilation des shaders par la carte graphique).
+    const stall = { sum: 0, max: 0 };
+    let stallPrev = tLoad;
+    let stallRaf = requestAnimationFrame(function tick(now) {
+      const d = now - stallPrev;
+      if (d > 100) {
+        stall.sum += d;
+        stall.max = Math.max(stall.max, d);
+      }
+      stallPrev = now;
+      stallRaf = requestAnimationFrame(tick);
+    });
     Promise.all([
       import('../scene/threeBackend'),
       import('../scene/native/layer'),
@@ -456,8 +469,14 @@ export function ShipScene3D(props: ShipSceneProps) {
                 setFailed(true);
                 return;
               }
+              cancelAnimationFrame(stallRaf);
+              const sec = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+              const lay = backend.native;
               console.info(
-                `[arpenteur] scène prête en ${((performance.now() - tLoad) / 1000).toFixed(1)} s`
+                `[arpenteur] scène prête en ${sec(performance.now() - tLoad)}` +
+                  ` (matériaux ${sec(lay?.libMs ?? 0)}, ${lay?.libFromCache ? 'relus du cache' : 'fabriqués'} ;` +
+                  ` page figée ${sec(stall.sum)} au total, au plus ${sec(stall.max)} d'un coup ;` +
+                  ` ${backend.programCount} shaders)`
               );
               // Une image de plus pour compiler les matériaux avant de lever le voile.
               requestAnimationFrame(() =>
@@ -478,6 +497,7 @@ export function ShipScene3D(props: ShipSceneProps) {
       });
     return () => {
       cancelled = true;
+      cancelAnimationFrame(stallRaf);
       offProg?.();
       cleanup?.();
     };

@@ -141,10 +141,10 @@ let queue: Promise<unknown> = Promise.resolve();
 export function withBakeCache<T>(
   name: string,
   build: (fromCache: boolean) => Promise<T>
-): Promise<T> {
-  const run = async (): Promise<T> => {
+): Promise<[T, boolean]> {
+  const run = async (): Promise<[T, boolean]> => {
     // Pas d'empreinte (serveur de développement) : on calcule toujours.
-    if (!REV) return build(false);
+    if (!REV) return [await build(false), false];
     const key = `${REV}|${name}`;
     const stored = await read(key).catch(() => null);
     if (stored) {
@@ -153,7 +153,7 @@ export function withBakeCache<T>(
         const out = await build(true);
         const ok = !session.broken && session.next === stored.length;
         session = null;
-        if (ok) return out;
+        if (ok) return [out, true];
       } catch {
         // relecture impossible : on refabrique ci-dessous
       }
@@ -167,7 +167,7 @@ export function withBakeCache<T>(
       session = null;
       // Copie faite par IndexedDB au moment de l'écriture ; sans attendre.
       void write(key, items).catch(() => {});
-      return out;
+      return [out, false];
     } finally {
       session = null;
     }
