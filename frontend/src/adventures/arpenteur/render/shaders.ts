@@ -180,20 +180,21 @@ vec3 bumpN(vec3 N, vec3 pos, float h, float k){
   return normalize(abs(det)*N - k*g);
 }
 // Ligne antialiasée : 1 hors du joint, 0 dans le joint ; s'estompe vers la moyenne quand elle devient trop fine.
-float seamAA(float x, float w){
-  float fw = max(fwidth(x), 1e-5);
+// fw = fwidth(x), calculé par l'appelant hors des branches (voir SURFACE_HEAD).
+float seamAA(float x, float w, float fw){
+  fw = max(fw, 1e-5);
   float d = abs(fract(x) - .5);
   float l = smoothstep(w - fw, w + fw, d);
   return mix(l, 1. - w*1.2, smoothstep(.15, .45, fw));
 }
 float detail(float mpp, float freq){ return clamp(1.3 - mpp*freq*2.2, 0., 1.); }
 // Tôles rivetées : renvoie (relief, joint, variation).
-vec3 plates(vec2 uv, float mpp){
+vec3 plates(vec2 uv, float mpp, vec2 fuv){
   vec2 pd = vec2(1.5, .62);
   float row = floor(uv.y/pd.y);
   float x = uv.x + mod(row, 2.)*.75;
   vec2 cell = floor(vec2(x, uv.y)/pd);
-  float seam = seamAA(x/pd.x + .5, .012) * seamAA(uv.y/pd.y + .5, .03);
+  float seam = seamAA(x/pd.x + .5, .012, fuv.x/pd.x) * seamAA(uv.y/pd.y + .5, .03, fuv.y/pd.y);
   vec2 f = fract(vec2(x, uv.y)/pd)*pd;
   float ry = min(f.y, pd.y-f.y);
   float rx = min(f.x, pd.x-f.x);
@@ -214,7 +215,14 @@ export const SURFACE_HEAD = /* glsl */ `
   float h = 0.;
   float k = 1.;
   vec2 uv = vUv;
-  float mpp = length(fwidth(uv));
+  // Toutes les dérivées (dFdx, fwidth) sont calculées ici, hors des branches
+  // des motifs : sous Windows (Direct3D), une dérivée dans une branche oblige
+  // le compilateur à aplatir toute la chaîne, ce qui prenait jusqu'à 15 s.
+  vec2 uvDx = dFdx(uv), uvDy = dFdy(uv);
+  vec2 fuv = abs(uvDx) + abs(uvDy);
+  float mpp = length(fuv);
+  vec3 pDx = dFdx(vWorld), pDy = dFdy(vWorld);
+  vec3 fw3 = abs(pDx) + abs(pDy);
 `;
 
 /** Chaîne des motifs procéduraux (après SURFACE_HEAD). */
@@ -222,10 +230,11 @@ export const SURFACE_CHAIN = /* glsl */ `
   if (pat == 1. || pat == 11.) {
     float pw = pat == 1. ? .3 : .2;
     vec2 q = pat == 1. ? uv : vec2(uv.y, uv.x);
+    vec2 fq = pat == 1. ? fuv : fuv.yx;
     float row = floor(q.y/pw);
     float off = hash(vec2(row, 3.1))*5.;
     float L = 4.8;
-    float seam = seamAA(q.y/pw + .5, .05) * seamAA((q.x+off)/L + .5, .006);
+    float seam = seamAA(q.y/pw + .5, .05, fq.y/pw) * seamAA((q.x+off)/L + .5, .006, fq.x/L);
     float grain = mix(.5, fbm(vec2(q.x*1.2, q.y*26. + row*7.)), detail(mpp, 26.));
     float id = hash(vec2(row, floor((q.x+off)/L)));
     albedo *= (.8 + .35*id) * (.82 + .32*grain);
@@ -244,7 +253,7 @@ export const SURFACE_CHAIN = /* glsl */ `
     h = seam*.008 + grain*.0015;
     rough = clamp(rough + .1 + (grain-.5)*.15 + drip*.05, .4, 1.);
   } else if (pat == 2. || pat == 5.) {
-    vec3 pl = plates(uv, mpp);
+    vec3 pl = plates(uv, mpp, fuv);
     albedo *= (.86 + .2*fract(pl.z)) * mix(.55, 1., pl.y);
     float grime = fbm(vec2(uv.x*.7, uv.y*2.5));
     albedo *= mix(.7, 1.08, grime);
@@ -263,7 +272,7 @@ export const SURFACE_CHAIN = /* glsl */ `
     rough = clamp(rough*(.75 + .5*n), .12, 1.);
     h = n*.0006;
   } else if (pat == 6.) {
-    float seam = seamAA(uv.x/.75, .03);
+    float seam = seamAA(uv.x/.75, .03, fuv.x/.75);
     float weave = noise(uv*vec2(160., 160.))*.06*detail(mpp, 160.);
     float wrinkle = (sin(uv.y*7. + noise(uv*.8)*5.) * .5 + .5) * detail(mpp, 2.);
     float dirt = fbm(uv*vec2(.5, .8));
@@ -277,7 +286,7 @@ export const SURFACE_CHAIN = /* glsl */ `
     albedo = vCol*.2;
   } else if (pat == 8.) {
     vec2 q = vWorld.xz + vec2(uScroll, 0.);
-    float wm = length(fwidth(q));
+    float wm = length(fw3.xz);
     float m = fbm(q*.015);
     albedo = mix(uSandA, uSandB, smoothstep(.3, .75, m));
     float rip = sin(q.x*1.6 + q.y*.5 + fbm(q*.08)*8.) * detail(wm, .3);
@@ -342,7 +351,7 @@ export const SURFACE_CHAIN = /* glsl */ `
   } else if (pat == 14. || pat == 15.) {
     // Façades : coordonnées prises dans le plan du mur (projection selon la normale).
     vec2 q = abs(N.y) > .7 ? vWorld.xz : (abs(N.x) > abs(N.z) ? vWorld.zy : vWorld.xy);
-    float mw = length(fwidth(q));
+    float mw = length(abs(N.y) > .7 ? fw3.xz : (abs(N.x) > abs(N.z) ? fw3.zy : fw3.xy));
     float vert = 1. - smoothstep(.5, .8, abs(N.y));
     float big = fbm(q*.16 + 3.);
     // Briques (motif 15), ou briques crues sous l'enduit écaillé (motif 14).
@@ -373,7 +382,7 @@ export const SURFACE_CHAIN = /* glsl */ `
     float erosion = fbm(vec2(vWorld.x*.03 + vWorld.z*.02, vWorld.y*.15));
     albedo = mix(uRockA, uRockB, smoothstep(.15, .85, band)) * (.75 + .45*erosion);
     albedo = mix(albedo, uSandB*.9, smoothstep(.55, .9, N.y) * .7);
-    h = (fbm(vec2(vWorld.x + vWorld.z, vWorld.y)*.12)*1.6 + erosion*.8) * detail(length(fwidth(vWorld.xz)), .1);
+    h = (fbm(vec2(vWorld.x + vWorld.z, vWorld.y)*.12)*1.6 + erosion*.8) * detail(length(fw3.xz), .1);
     rough = .95;
   } else if (pat == 10.) {
     float n = mix(.5, fbm(uv*5.), detail(mpp, 5.));

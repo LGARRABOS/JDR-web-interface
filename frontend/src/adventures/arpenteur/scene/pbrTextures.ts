@@ -102,11 +102,10 @@ void pbrSample(vec2 t, vec2 dx, vec2 dy, float l, out vec3 det, out vec3 nb){
   det = pow(textureGrad(uPbr, vec3(t, l), dx, dy).rgb, vec3(2.2)) * 2.;
   nb = textureGrad(uPbr, vec3(t, l + 8.), dx, dy).rgb;
 }
-void pbrSample(vec2 t, float l, out vec3 det, out vec3 nb){ pbrSample(t, dFdx(t), dFdy(t), l, det, nb); }
 // Repère tangent déduit des dérivées (pas de tangentes dans les maillages).
-vec3 pbrNormal(vec3 N, vec3 p, vec2 t, vec3 nb, float s){
-  vec3 dp1 = dFdx(p), dp2 = dFdy(p);
-  vec2 dt1 = dFdx(t), dt2 = dFdy(t);
+// Dérivées de la position (dp1, dp2) et des coordonnées (dt1, dt2) fournies
+// par l'appelant, calculées hors des branches (voir SURFACE_HEAD).
+vec3 pbrNormal(vec3 N, vec3 dp1, vec3 dp2, vec2 dt1, vec2 dt2, vec3 nb, float s){
   vec3 a = cross(dp2, N), b = cross(N, dp1);
   vec3 T = a*dt1.x + b*dt2.x;
   vec3 B = a*dt1.y + b*dt2.y;
@@ -134,7 +133,7 @@ export const PBR_WOOD = /* glsl */ `
     float row = float(ri);
     float rid = row + floor(t.y)*9.;
     vec2 ts = vec2(t.x + hash(vec2(rid, 7.1)), t.y);
-    vec2 gx = dFdx(t), gy = dFdy(t);
+    vec2 gx = (pat == 1. ? uvDx : uvDx.yx) / T, gy = (pat == 1. ? uvDy : uvDy.yx) / T;
     // Joints soulignés (calfatage) : bords des planches et abouts, antialiasés.
     float dy = min(ty - PB[ri], PB[ri + 1] - ty) * T.y;
     float dx = min(fract(ts.x), 1. - fract(ts.x)) * T.x;
@@ -164,7 +163,7 @@ export const PBR_WOOD = /* glsl */ `
     albedo = mix(albedo, vec3(lum)*vec3(1.08, 1., .9)*1.1, bleach);
     float drip = smoothstep(.55, .85, fbm(vec2(uv.x*3.5, uv.y*.12) + 2.)) * smoothstep(.3, .7, fbm(uv*vec2(1.5, .5)));
     albedo *= 1. - drip*.3;
-    N = pbrNormal(N, vWorld, t, nb, 1.);
+    N = pbrNormal(N, pDx, pDy, gx, gy, nb, 1.);
     rough = clamp(mix(rough, nb.z, .6) + drip*.05 - dk*.12, .3, 1.);
   }
 `;
@@ -175,11 +174,12 @@ export const PBR_DETAIL = /* glsl */ `
     // Tôles, cuivre patiné, fonte, rouille.
     bool coarse = pat >= 10.;
     float amt = pat == 2. ? .65 : pat == 5. ? .4 : pat == 10. ? .55 : 1.;
-    vec2 t = uv / (coarse ? 1.2 : 1.4);
+    float ts = coarse ? 1.2 : 1.4;
+    vec2 t = uv / ts, tdx = uvDx / ts, tdy = uvDy / ts;
     vec3 det, nb;
-    pbrSample(t, coarse ? L_RUSTC : L_RUSTM, det, nb);
+    pbrSample(t, tdx, tdy, coarse ? L_RUSTC : L_RUSTM, det, nb);
     albedo *= mix(vec3(1.), det, amt);
-    N = pbrNormal(N, vWorld, t, nb, .5 + .5*amt);
+    N = pbrNormal(N, pDx, pDy, tdx, tdy, nb, .5 + .5*amt);
     rough = clamp(rough + (nb.z - .8)*amt*1.2, .08, 1.);
     // Taches de rouille (plus rouges et sombres que la moyenne) : plus de métal nu.
     float rust = smoothstep(.15, .5, det.r - det.b) * amt;
@@ -188,38 +188,46 @@ export const PBR_DETAIL = /* glsl */ `
   } else if (pat == 8.) {
     // Sable : deux échelles croisées pour casser la répétition.
     vec2 q = vWorld.xz + vec2(uScroll, 0.);
-    vec2 t1 = q / 2.2;
-    vec2 t2 = mat2(.8, -.6, .6, .8) * q / 7.7;
+    mat2 rot = mat2(.8, -.6, .6, .8);
+    vec2 t1 = q / 2.2, t1dx = pDx.xz / 2.2, t1dy = pDy.xz / 2.2;
+    vec2 t2 = rot * q / 7.7, t2dx = rot * pDx.xz / 7.7, t2dy = rot * pDy.xz / 7.7;
     vec3 d1, n1, d2, n2;
-    pbrSample(t1, L_SAND, d1, n1);
-    pbrSample(t2, L_SAND, d2, n2);
+    pbrSample(t1, t1dx, t1dy, L_SAND, d1, n1);
+    pbrSample(t2, t2dx, t2dy, L_SAND, d2, n2);
     float w = smoothstep(.3, .7, fbm(q*.05));
     albedo *= mix(vec3(1.), mix(d1, d2, w), .6);
     // Grain fin, discret : il ne doit pas effacer les rides du vent ni le modelé des dunes.
     float near = 1. - smoothstep(25., 140., length(vWorld - uCam));
-    N = pbrNormal(N, vWorld, t1, mix(n1, vec3(.5, .5, 1.), w), .45*near);
-    N = pbrNormal(N, vWorld, t2, mix(vec3(.5, .5, 1.), n2, w), .45*near);
+    N = pbrNormal(N, pDx, pDy, t1dx, t1dy, mix(n1, vec3(.5, .5, 1.), w), .45*near);
+    N = pbrNormal(N, pDx, pDy, t2dx, t2dy, mix(vec3(.5, .5, 1.), n2, w), .45*near);
   } else if (pat == 9.) {
     // Roche : falaise stratifiée sur les flancs, roche fracturée au-dessus (triplanaire).
     vec3 aw = pow(abs(N), vec3(4.));
     aw /= aw.x + aw.y + aw.z;
     vec3 det = vec3(0.), nb, N2 = vec3(0.);
     vec2 tx = vWorld.zy / 6., ty = vWorld.xz / 4.5, tz = vWorld.xy / 6.;
-    if (aw.x > .02) { vec3 d; pbrSample(tx, L_CLIFF, d, nb); det += d*aw.x; N2 += pbrNormal(N, vWorld, tx, nb, 1.3)*aw.x; }
-    if (aw.y > .02) { vec3 d; pbrSample(ty, L_ROCK, d, nb); det += d*aw.y; N2 += pbrNormal(N, vWorld, ty, nb, 1.1)*aw.y; }
-    if (aw.z > .02) { vec3 d; pbrSample(tz, L_CLIFF, d, nb); det += d*aw.z; N2 += pbrNormal(N, vWorld, tz, nb, 1.3)*aw.z; }
+    vec2 txx = pDx.zy / 6., txy = pDy.zy / 6.;
+    vec2 tyx = pDx.xz / 4.5, tyy = pDy.xz / 4.5;
+    vec2 tzx = pDx.xy / 6., tzy = pDy.xy / 6.;
+    if (aw.x > .02) { vec3 d; pbrSample(tx, txx, txy, L_CLIFF, d, nb); det += d*aw.x; N2 += pbrNormal(N, pDx, pDy, txx, txy, nb, 1.3)*aw.x; }
+    if (aw.y > .02) { vec3 d; pbrSample(ty, tyx, tyy, L_ROCK, d, nb); det += d*aw.y; N2 += pbrNormal(N, pDx, pDy, tyx, tyy, nb, 1.1)*aw.y; }
+    if (aw.z > .02) { vec3 d; pbrSample(tz, tzx, tzy, L_CLIFF, d, nb); det += d*aw.z; N2 += pbrNormal(N, pDx, pDy, tzx, tzy, nb, 1.3)*aw.z; }
     det /= max(aw.x*step(.02, aw.x) + aw.y*step(.02, aw.y) + aw.z*step(.02, aw.z), 1e-3);
     albedo *= det;
     N = normalize(N2);
   } else if (pat == 14. || pat == 15.) {
     // Façades : enduit fissuré, ou grain de la brique.
-    vec2 q = abs(N.y) > .7 ? vWorld.xz : (abs(N.x) > abs(N.z) ? vWorld.zy : vWorld.xy);
+    bool top = abs(N.y) > .7, side = abs(N.x) > abs(N.z);
+    vec2 q = top ? vWorld.xz : (side ? vWorld.zy : vWorld.xy);
+    vec2 qdx = top ? pDx.xz : (side ? pDx.zy : pDx.xy);
+    vec2 qdy = top ? pDy.xz : (side ? pDy.zy : pDy.xy);
     float amt = pat == 14. ? 1. : .45;
-    vec2 t = q / (pat == 14. ? 2.4 : 1.3);
+    float ts = pat == 14. ? 2.4 : 1.3;
+    vec2 t = q / ts, tdx = qdx / ts, tdy = qdy / ts;
     vec3 det, nb;
-    pbrSample(t, L_STONE, det, nb);
+    pbrSample(t, tdx, tdy, L_STONE, det, nb);
     albedo *= mix(vec3(1.), det, amt);
-    N = pbrNormal(N, vWorld, t, nb, amt);
+    N = pbrNormal(N, pDx, pDy, tdx, tdy, nb, amt);
     rough = clamp(mix(rough, nb.z, amt), .3, 1.);
   }
 `;
