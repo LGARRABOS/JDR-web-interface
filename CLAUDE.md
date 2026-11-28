@@ -80,7 +80,8 @@ adventures/
     render/     moteur 3D propre à l'arpenteur : renderer, stage, shaders, shipModel,
                 nav, cinema, biomes, city, hangar, environment, voidRealm
     scene/      scènes three.js : threeBackend, worldMap, zoneMap, cabin, crewCast,
-                gltfLoader (chargeur des .glb compressés meshopt),
+                gltfLoader (chargeur des .glb compressés meshopt), ref/bakeCache
+                (matériaux fabriqués gardés dans IndexedDB),
                 native/ (décor procédural), ref/ (scène de référence, navire, voiles)
 test/setup.ts   initialisation Vitest
 ```
@@ -141,6 +142,13 @@ Routes principales : `/api/auth/*`, `/api/games/*`, `/api/maps/*`,
   doit l'être aussi (gltf-transform + meshoptimizer) et se charger via
   `scene/gltfLoader.ts`. La CSP autorise donc `'wasm-unsafe-eval'` (décodeur).
 - Images de `public/` en WebP quand c'est possible (affiches, fond).
+- Service worker (`frontend/sw.js`, liste des fichiers écrite au build, enregistré
+  par `app/serviceWorker.ts`, seulement sur le site construit) : code, modèles,
+  textures et affiches servis depuis le PC tant que leur empreinte ne change pas.
+- Matériaux fabriqués de la 3D (`scene/ref/materials.ts`) gardés dans IndexedDB
+  (`scene/ref/bakeCache.ts`), clé = empreinte du code de fabrication et des photos
+  (`__REF_MATERIALS_REV__`, vite.config.ts). Toute fabrication de texture doit
+  passer par `bake`/`fromPhoto` de `ref/textures.ts`, dans le même ordre à chaque fois.
 
 ## Principes
 

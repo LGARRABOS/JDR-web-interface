@@ -251,9 +251,18 @@ export function createMapView(
   const t0 = performance.now();
   let raf = 0;
   let frameN = 0;
+  // Onglet de la carte caché (autre onglet, vue Table) : on ne dessine plus.
+  let onScreen = true;
+  const io =
+    typeof IntersectionObserver !== 'undefined'
+      ? new IntersectionObserver((entries) => {
+          onScreen = entries.some((e) => e.isIntersecting);
+        })
+      : null;
+  io?.observe(canvas);
   const loop = () => {
     raf = requestAnimationFrame(loop);
-    if (document.hidden) return;
+    if (document.hidden || !onScreen) return;
     const now = performance.now();
     if (intro) {
       const k = Math.min(1, (now - intro.t0) / intro.a.ms);
@@ -316,6 +325,7 @@ export function createMapView(
     dispose() {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      io?.disconnect();
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerdown', onDown);
       canvas.removeEventListener('pointerup', onUp);

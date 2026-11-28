@@ -1,8 +1,9 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import { execSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
@@ -38,24 +39,90 @@ function versionFile(version: string): Plugin {
   };
 }
 
+/**
+ * Empreinte de ce qui détermine les matériaux fabriqués de la 3D (code de
+ * fabrication et photos) : clé du cache gardé chez les joueurs
+ * (scene/ref/bakeCache.ts). Elle ne change pas d'un déploiement à l'autre si
+ * ces fichiers ne changent pas.
+ */
+function refMaterialsRev(): string {
+  const root = fileURLToPath(new URL('.', import.meta.url));
+  const ref = join(root, 'src/adventures/arpenteur/scene/ref');
+  const pbr = join(root, 'public/textures/pbr');
+  const files = [
+    join(ref, 'textures.ts'),
+    join(ref, 'materials.ts'),
+    join(ref, 'bakeCache.ts'),
+    ...readdirSync(pbr)
+      .filter((f) => f.endsWith('.jpg'))
+      .sort()
+      .map((f) => join(pbr, f)),
+  ];
+  const h = createHash('sha256');
+  for (const f of files) h.update(readFileSync(f));
+  return h.digest('hex').slice(0, 16);
+}
+
+/** Fichiers de dist/ gardés par le service worker (cf. sw.js). */
+const SW_CACHED =
+  /^(assets\/.+|models\/.+\.glb|textures\/.+\.jpg|posters\/.+\.webp|favicon(-32)?\.png|apple-touch-icon\.png|icon-192\.png|bg-emblem\.webp)$/;
+
+/**
+ * Écrit dist/sw.js à partir de sw.js, avec la liste des fichiers à garder et
+ * l'empreinte de leur contenu.
+ */
+function writeServiceWorker(root: string, outDir: string) {
+  const files: Record<string, string> = {};
+  const walk = (dir: string) => {
+    for (const name of readdirSync(dir)) {
+      const file = join(dir, name);
+      if (statSync(file).isDirectory()) {
+        walk(file);
+        continue;
+      }
+      const rel = file
+        .slice(outDir.length + 1)
+        .split('\\')
+        .join('/');
+      if (!SW_CACHED.test(rel) || /\.(br|gz)$/.test(rel)) continue;
+      files[`/${rel}`] = rel.startsWith('assets/')
+        ? 'h' // nom déjà haché par Vite
+        : createHash('sha256')
+            .update(readFileSync(file))
+            .digest('hex')
+            .slice(0, 12);
+    }
+  };
+  walk(outDir);
+  const tpl = readFileSync(join(root, 'sw.js'), 'utf8');
+  writeFileSync(
+    join(outDir, 'sw.js'),
+    tpl.replace('__JDR_FILES__', JSON.stringify(files))
+  );
+}
+
 /** Fichiers texte ou binaires non compressés, qui gagnent à l'être. */
 const COMPRESSIBLE = /\.(js|css|html|json|svg|webmanifest|txt|glb)$/;
 
 /**
  * Écrit à côté de chaque fichier compressible ses versions .br (brotli) et
  * .gz (gzip), au niveau maximal. Le serveur Go les envoie telles quelles
- * (server.go, precompressed) : plus petites que la compression à la volée et
- * sans calcul à chaque requête.
+ * (static_precompressed.go) : plus petites que la compression à la volée et
+ * sans calcul à chaque requête. Écrit aussi le service worker (dist/sw.js).
  */
 function precompress(): Plugin {
   let outDir = 'dist';
+  let root = '.';
   return {
     name: 'jdr-precompress',
     apply: 'build',
     configResolved(config) {
-      outDir = config.build.outDir;
+      root = config.root;
+      outDir = resolve(config.root, config.build.outDir);
     },
     closeBundle() {
+      // D'abord le service worker, pour qu'il soit compressé lui aussi.
+      writeServiceWorker(root, outDir);
       const walk = (dir: string) => {
         for (const name of readdirSync(dir)) {
           const file = join(dir, name);
@@ -90,7 +157,13 @@ export default defineConfig(({ command }) => {
   const version = command === 'build' ? buildVersion() : '';
   return {
     plugins: [react(), versionFile(version), precompress()],
-    define: { __APP_VERSION__: JSON.stringify(version) },
+    define: {
+      __APP_VERSION__: JSON.stringify(version),
+      // Vide en développement : le cache des matériaux y est désactivé.
+      __REF_MATERIALS_REV__: JSON.stringify(
+        command === 'build' ? refMaterialsRev() : ''
+      ),
+    },
     // Alias « @/ » = frontend/src (voir tsconfig.json, paths).
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },

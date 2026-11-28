@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { recordBaked, replaying, takeBaked } from './bakeCache';
 
 // Matériaux de la scène de référence : matériaux physiques natifs de Three,
 // texturés soit par les photos Poly Haven (détail d'albédo × couleur choisie,
@@ -93,16 +94,14 @@ export interface TexSet {
 }
 
 function canvasTex(
-  data: Uint8ClampedArray,
+  data: Uint8ClampedArray | Uint8Array<ArrayBuffer>,
   size: number,
   color: boolean
 ): THREE.Texture {
-  const t = new THREE.DataTexture(
-    new Uint8Array(data),
-    size,
-    size,
-    THREE.RGBAFormat
-  );
+  // Texture relue du cache : déjà un Uint8Array à nous, pas de copie.
+  const arr = data instanceof Uint8Array ? data : new Uint8Array(data);
+  recordBaked(arr, size, color);
+  const t = new THREE.DataTexture(arr, size, size, THREE.RGBAFormat);
   t.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.minFilter = THREE.LinearMipmapLinearFilter;
@@ -114,12 +113,27 @@ function canvasTex(
   return t;
 }
 
+/** Jeu de textures relu du cache (bakeCache.ts), ou null s'il faut le calculer. */
+function replayed(size: number, tile: [number, number]): TexSet | null {
+  if (!replaying()) return null;
+  const t = takeBaked(3, size);
+  if (!t) return null;
+  return {
+    map: canvasTex(t[0].data, size, t[0].color),
+    normalMap: canvasTex(t[1].data, size, t[1].color),
+    ormMap: canvasTex(t[2].data, size, t[2].color),
+    tile,
+  };
+}
+
 /** Texture calculée : fn(u, v) sur [0,1)², carreau de tile mètres. */
 export function bake(
   size: number,
   tile: [number, number],
   fn: (u: number, v: number) => Texel
 ): TexSet {
+  const cached = replayed(size, tile);
+  if (cached) return cached;
   const n = size * size;
   const col = new Uint8ClampedArray(n * 4);
   const nrm = new Uint8ClampedArray(n * 4);
@@ -200,6 +214,11 @@ export async function loadPhoto(
   name: string,
   size: number
 ): Promise<Photo> {
+  // Textures relues du cache : la photo ne sert pas, on ne la charge pas.
+  if (replaying()) {
+    const none = new Float32Array(0);
+    return { size, det: none, nx: none, ny: none, rough: none };
+  }
   const [a, b] = await Promise.all([
     loadImage(`${base}${name}_a.jpg`),
     loadImage(`${base}${name}_b.jpg`),
@@ -244,6 +263,8 @@ export function fromPhoto(
   ) => { h?: number } | void
 ): TexSet {
   const size = p.size;
+  const cached = replayed(size, tile);
+  if (cached) return cached;
   const n = size * size;
   const [cr, cg, cb] = hexLin(color);
   const col = new Uint8ClampedArray(n * 4);

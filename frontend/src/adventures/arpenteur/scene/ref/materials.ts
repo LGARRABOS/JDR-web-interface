@@ -8,6 +8,7 @@ import {
   pfbm,
   type Photo,
 } from './textures';
+import { withBakeCache } from './bakeCache';
 
 // Bibliothèque des matériaux de la scène de référence.
 
@@ -44,6 +45,8 @@ const smooth = (a: number, b: number, x: number) => {
 
 /** Bordé : la photo des planches, chaque rangée décalée (abouts en quinconce). */
 function staggered(p: Photo, bounds: number[], seed: number): Photo {
+  // Photo vide : textures relues du cache (bakeCache.ts), rien à décaler.
+  if (p.det.length === 0) return p;
   const s = p.size;
   const out: Photo = {
     size: s,
@@ -109,10 +112,21 @@ const breathe = () =>
     ? Promise.resolve()
     : new Promise<void>((r) => setTimeout(r, 0));
 
-export async function createRefMaterials(
+export function createRefMaterials(
   base: string,
   size: number,
   progress: (f: number, label: string) => void = () => {}
+): Promise<RefMaterials> {
+  // Résultat gardé sur l'ordinateur : relu au lieu d'être recalculé.
+  return withBakeCache(`ref-${size}`, (fromCache) =>
+    buildRefMaterials(base, size, fromCache ? () => {} : progress)
+  );
+}
+
+async function buildRefMaterials(
+  base: string,
+  size: number,
+  progress: (f: number, label: string) => void
 ): Promise<RefMaterials> {
   progress(0.02, 'Chargement des textures');
   const names = [

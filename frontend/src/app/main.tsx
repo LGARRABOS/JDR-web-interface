@@ -5,8 +5,10 @@ import { App } from './App';
 import './fonts.css';
 import './index.css';
 import { readActAsFromUrl } from '@/core/auth/actAs';
+import { registerServiceWorker } from './serviceWorker';
 
 readActAsFromUrl();
+registerServiceWorker();
 
 const rootElement = document.getElementById('root');
 
