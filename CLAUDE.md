@@ -149,6 +149,11 @@ Routes principales : `/api/auth/*`, `/api/games/*`, `/api/maps/*`,
   (`scene/ref/bakeCache.ts`), clé = empreinte du code de fabrication et des photos
   (`__REF_MATERIALS_REV__`, vite.config.ts). Toute fabrication de texture doit
   passer par `bake`/`fromPhoto` de `ref/textures.ts`, dans le même ordre à chaque fois.
+- Shaders de l'arpenteur : sous Windows (ANGLE → Direct3D), chaque boucle à borne
+  constante est déroulée à chaque appel, et la compilation explose (le sol prenait
+  20 s). `fbm` (`render/shaders.ts`) borne donc sa boucle par `4+uLoopZ`, un uniform
+  jamais renseigné (toujours 0). Mesurer un shader : la console donne les plus longs
+  à compiler 8 s après « scène prête ».
 
 ## Principes
 
