@@ -318,6 +318,12 @@ export function TabletopPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const isArpenteur = !!game?.isGemma && game?.gemmaVariant === 'arpenteur';
   const arpenteurView = isArpenteur && searchParams.get('vue') === 'arpenteur';
+  // Une fois ouverte, la page du navire reste montée (cachée) côté table : y
+  // revenir est immédiat, sans recréer la scène 3D ni recompiler ses shaders
+  // (plusieurs secondes de page figée sous Windows). Cachée, elle ne dessine plus.
+  const [arpenteurKept, setArpenteurKept] = useState(false);
+  if (arpenteurView && !arpenteurKept) setArpenteurKept(true);
+  const keepArpenteur = isArpenteur && (arpenteurView || arpenteurKept);
   // Arrivée directe sur la page du navire : son code (et le moteur 3D) se
   // télécharge pendant la connexion, sans attendre l'état de la partie.
   const wantsArpenteur = searchParams.get('vue') === 'arpenteur';
@@ -825,8 +831,8 @@ export function TabletopPage() {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-fantasy-bg text-fantasy-text">
-      {arpenteurView && (
-        <>
+      {keepArpenteur && (
+        <div className={arpenteurView ? 'contents' : 'hidden'}>
           <Suspense
             fallback={
               <div className="absolute inset-0 grid place-items-center text-fantasy-muted">
@@ -845,10 +851,10 @@ export function TabletopPage() {
               onRoll={(expr) => handleRoll(expr)}
             />
           </Suspense>
-          {game.isGemma && (
+          {arpenteurView && game.isGemma && (
             <DiceRollOverlay roll={state.lastRoll} durationMs={2500} />
           )}
-        </>
+        </div>
       )}
       <div className={`absolute inset-0 flex ${arpenteurView ? 'hidden' : ''}`}>
         <MapCanvas

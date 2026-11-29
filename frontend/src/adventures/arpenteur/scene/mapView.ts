@@ -177,6 +177,7 @@ export function createMapView(
 
   const resize = () => {
     const r = wrap.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return; // page cachée (vue table)
     // Netteté plafonnée : au-delà, le coût explose pour un gain invisible.
     renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
     renderer.setSize(r.width, r.height, false);

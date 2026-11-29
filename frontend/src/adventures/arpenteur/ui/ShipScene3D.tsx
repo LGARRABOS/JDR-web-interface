@@ -192,6 +192,8 @@ export function ShipScene3D(props: ShipSceneProps) {
       let calm = 0;
       const resize = () => {
         const r = canvas.getBoundingClientRect();
+        // Page cachée (vue table) : on garde la taille actuelle.
+        if (r.width < 1 || r.height < 1) return;
         const dpr = Math.min(2, window.devicePixelRatio || 1) * scale;
         stage.setSize(Math.round(r.width * dpr), Math.round(r.height * dpr));
         dirty = true;
