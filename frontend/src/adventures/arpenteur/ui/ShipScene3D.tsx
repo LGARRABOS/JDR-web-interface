@@ -83,6 +83,16 @@ function supportsWebGL2() {
   }
 }
 
+/**
+ * Scène 3D gardée quand la page du navire se démonte (page Ressources, retour
+ * au salon puis à la partie…) : au retour, elle est raccrochée telle quelle,
+ * sans recréer le moteur ni recompiler ses shaders (plusieurs secondes de page
+ * figée sous Windows). Libérée après KEEP_MS sans retour.
+ */
+let kept: { canvas: HTMLCanvasElement; stage: Stage; timer: number } | null =
+  null;
+const KEEP_MS = 15 * 60 * 1000;
+
 export function ShipScene3D(props: ShipSceneProps) {
   const {
     doc,
@@ -92,7 +102,8 @@ export function ShipScene3D(props: ShipSceneProps) {
     scaffolding = false,
     className,
   } = props;
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
   // Incrémenté à chaque moteur prêt (le nouveau se charge en différé).
   const [stageGen, setStageGen] = useState(0);
   // Rendu réaliste : matériaux et paysages fabriqués sur la machine.
@@ -162,11 +173,49 @@ export function ShipScene3D(props: ShipSceneProps) {
   // Création du moteur, boucle d'animation et redimensionnement.
   useEffect(() => {
     if (!use3D) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+    const host = hostRef.current;
+    if (!host) return;
+    const reuse = kept;
+    kept = null;
+    if (reuse) window.clearTimeout(reuse.timer);
+    const canvas = reuse?.canvas ?? document.createElement('canvas');
+    canvas.className =
+      'absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing';
+    canvas.style.touchAction = 'pan-y';
+    canvas.setAttribute('role', 'img');
+    host.appendChild(canvas);
+    canvasRef.current = canvas;
     let cancelled = false;
     let cleanup: (() => void) | null = null;
+    // Moteur prêt (matériaux faits) : seul un moteur prêt est gardé au démontage.
+    let ready = false;
+    let current: Stage | null = null;
+    const release = () => {
+      const stage = current;
+      current = null;
+      canvas.remove();
+      if (canvasRef.current === canvas) canvasRef.current = null;
+      if (!stage) return;
+      if (!ready) {
+        stage.dispose();
+        return;
+      }
+      if (kept) {
+        window.clearTimeout(kept.timer);
+        kept.stage.dispose();
+      }
+      kept = {
+        canvas,
+        stage,
+        timer: window.setTimeout(() => {
+          if (kept?.stage !== stage) return;
+          kept = null;
+          stage.dispose();
+        }, KEEP_MS),
+      };
+    };
     const run = (stage: Stage): (() => void) => {
+      current = stage;
       stageRef.current = stage;
       live.stage = stage;
       const still =
@@ -432,10 +481,22 @@ export function ShipScene3D(props: ShipSceneProps) {
         canvas.removeEventListener('pointerup', onUp);
         canvas.removeEventListener('pointercancel', onUp);
         canvas.removeEventListener('wheel', onWheel);
-        stage.dispose();
         stageRef.current = null;
       };
     };
+    if (reuse) {
+      ready = true;
+      reuse.stage.setLoad(0);
+      cleanup = run(reuse.stage);
+      setNativeReady(true);
+      setStageGen((g) => g + 1);
+      console.info('[arpenteur] scène 3D reprise telle quelle');
+      return () => {
+        cancelled = true;
+        cleanup?.();
+        release();
+      };
+    }
     let offProg: (() => void) | null = null;
     // Rendu réaliste : Three.js n'est chargé qu'à l'ouverture de la scène.
     setNativeReady(false);
@@ -480,6 +541,7 @@ export function ShipScene3D(props: ShipSceneProps) {
                   ` page figée ${sec(stall.sum)} au total, au plus ${sec(stall.max)} d'un coup ;` +
                   ` ${backend.programCount} shaders ; ${backend.gpuInfo})`
               );
+              ready = true;
               logSlowShaders();
               // Une image de plus pour compiler les matériaux avant de lever le voile.
               requestAnimationFrame(() =>
@@ -517,8 +579,16 @@ export function ShipScene3D(props: ShipSceneProps) {
       cancelAnimationFrame(stallRaf);
       offProg?.();
       cleanup?.();
+      release();
     };
   }, [use3D, animate]);
+
+  useEffect(() => {
+    canvasRef.current?.setAttribute(
+      'aria-label',
+      `Arpenteur ${doc.name} — glisser pour pivoter, molette ou pincement pour zoomer`
+    );
+  }, [doc.name, stageGen]);
 
   // Mise à jour du navire quand sa construction change.
   useEffect(() => {
@@ -662,13 +732,8 @@ export function ShipScene3D(props: ShipSceneProps) {
           className="absolute inset-0 z-[3] w-full h-full"
         />
       )}
-      <canvas
-        ref={canvasRef}
-        className="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing"
-        style={{ touchAction: 'pan-y' }}
-        role="img"
-        aria-label={`Arpenteur ${doc.name} — glisser pour pivoter, molette ou pincement pour zoomer`}
-      />
+      {/* Toile créée (ou reprise) par le moteur : voir « kept ». */}
+      <div ref={hostRef} className="absolute inset-0" />
       {!coupe && (
         <SceneLoader
           visible={!nativeReady || resuming}

@@ -154,7 +154,10 @@ Routes principales : `/api/auth/*`, `/api/games/*`, `/api/maps/*`,
   20 s). `fbm` (`render/shaders.ts`) borne donc sa boucle par `4+uLoopZ`, un uniform
   jamais renseigné (toujours 0). Les rochers posés passent par l'uniform `uDrape`
   (un seul programme pour le sol), et `threeBackend.ts` garde constant le nombre
-  de lampes de la scène (lampes vides) : sinon tout est recompilé. Mesurer un shader : la console donne les plus longs
+  de lampes de la scène (lampes vides) : sinon tout est recompilé.
+- La scène 3D du navire ne doit pas être recréée sans raison : la page de
+  l'arpenteur reste montée (cachée) en vue table, et `ShipScene3D` garde son moteur
+  15 min après démontage (`kept`) pour le raccrocher tel quel. Mesurer un shader : la console donne les plus longs
   à compiler 8 s après « scène prête ».
 
 ## Principes
